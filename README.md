@@ -9,13 +9,13 @@ Install Python 3.11+ (including Tkinter), extract this ZIP, double-click run.bat
     py -m pip install -r requirements.txt
     py main.py
 
-F5: Start immediately with the intended external target window focused.
+F5: Start immediately.
 F6: Stop and release Z.
-The Start button allows three seconds to focus the target. The macro stops on focus change or loss of its hotkey listener. The shortcuts may also reach the focused application. Test in Notepad first; use automation only where permitted.
+The Start and Stop buttons act immediately, just like F5 and F6. The initial status is "Not Started". Switching windows does not stop the macro: Z input goes to the currently focused application until you stop it. It still stops on loss of the hotkey listener, input errors, or application exit. The shortcuts may also reach the focused application. Test in Notepad first, and press F6 before entering text in other apps.
 
 ## Timing
 
-Each press independently selects an integer duration in the 80–110 ms hold range and a 150–200 ms start-to-start interval. For example, an interval of 170 ms and hold of 90 ms results in an 80 ms released period. The hold is included within the selected interval. The next key-down occurs after the interval elapses. Windows scheduling/API overhead can make actual durations longer; stopping may shorten a hold. The code sends ordinary synthetic input and does not guarantee indistinguishability from physical hardware.
+Each press independently selects an integer duration in the 40–75 ms hold range and a 111–143 ms start-to-start interval. For example, an interval of 130 ms and hold of 60 ms results in a 70 ms released period. The hold is included within the selected interval. The next key-down occurs after the interval elapses. Windows scheduling/API overhead can make actual durations longer; stopping may shorten a hold. The code sends ordinary synthetic input and does not guarantee indistinguishability from physical hardware.
 
 All four timing constants are defined in engine.py. No settings controls are exposed in the UI.
 
@@ -39,6 +39,4 @@ The exe will be in dist/. No Windows exe is included in this source archive.
 
 ## Validation and limitations
 
-Run `py -m unittest -v test_engine`. This project was tested with a mock keyboard and Python syntax checks, not against live Windows applications. The macro attempts to release held keys on stop, focus change, error and exit. An OS-level failure or forced shutdown can prevent delivery of a key-up event; press and release the physical Z key if needed. No anti-cheat evasion or hardware impersonation is implemented.
-
-Original v2 application credited to Halil Ural. This version is an independent, visually distinct implementation.
+Run `py -m unittest -v test_engine`. This project was tested with a mock keyboard and Python syntax checks, not against live Windows applications. The macro attempts to release held keys on stop, error and exit. An OS-level failure or forced shutdown can prevent delivery of a key-up event; press and release the physical Z key if needed. No anti-cheat evasion or hardware impersonation is implemented.

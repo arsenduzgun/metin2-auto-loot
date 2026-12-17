@@ -20,7 +20,6 @@ class App:
         self.keyboard = WindowsBackend()
         self.macro = Macro(self.keyboard)
         self.commands = queue.SimpleQueue()
-        self.countdown = None
         self.closing = False
 
         # Build a compact interface with just Start and Stop.
@@ -34,7 +33,7 @@ class App:
         tk.Label(root, text="Metin2AutoLoot", bg=BACKGROUND, fg=TEXT,
                  font=("Segoe UI", 18, "bold")).pack(pady=(24, 6))
 
-        self.status = tk.StringVar(value="Stopped")
+        self.status = tk.StringVar(value=self.macro.status)
         tk.Label(root, textvariable=self.status, bg=PANEL, fg=TEXT,
                  font=("Segoe UI", 10), wraplength=330, pady=10).pack(
             fill="x", padx=24, pady=(15, 10)
@@ -80,34 +79,19 @@ class App:
         return listener
 
     def start(self):
-        """Give time to focus another window after clicking Start."""
-        if self.macro.running or self.countdown or self.closing:
-            return
-        self.status.set("Starting in 3 seconds — focus your target")
-        self.countdown = self.root.after(3000, self.start_now)
-
-    def start_now(self):
-        """F5 starts immediately in the current external foreground window."""
-        if self.countdown:
-            self.root.after_cancel(self.countdown)
-            self.countdown = None
+        """Start immediately, regardless of which application is focused."""
         if self.macro.running or self.closing:
             return
         try:
             if not self.listener.is_alive():
                 raise RuntimeError("Global hotkeys are unavailable.")
-            target = self.keyboard.external_target()
-            self.macro.start(lambda: self.keyboard.foreground() == target)
+            self.macro.start()
         except Exception as error:
             self.macro.status = f"Stopped: {error}"
 
     def stop(self):
-        if self.countdown:
-            self.root.after_cancel(self.countdown)
-            self.countdown = None
+        """Stop the macro and release any held Z key."""
         self.macro.stop()
-        if not self.macro.running and not self.macro.held:
-            self.macro.status = "Stopped"
 
     def poll(self):
         """Process hotkeys and refresh the display on Tkinter's main thread."""
@@ -116,13 +100,12 @@ class App:
             if command == "stop":
                 self.stop()
             elif not self.closing:
-                self.start_now()
+                self.start()
         if self.macro.running and not self.listener.is_alive():
             self.macro.stop()
-        if self.countdown is None:
-            self.status.set(self.macro.status)
+        self.status.set(self.macro.status)
         self.start_button.config(state="disabled" if (
-            self.macro.running or self.countdown is not None or self.macro.held
+            self.macro.running or self.macro.held
         ) else "normal")
         if self.closing and not self.macro.running:
             if self.macro.held:

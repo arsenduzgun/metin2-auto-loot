@@ -23,13 +23,13 @@ class Macro:
         self.stop_event = threading.Event()
         self.thread = None
         self.held = False
-        self.status = "Stopped"
+        self.status = "Not Started"
 
     @property
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, target_is_focused):
+    def start(self):
         """Start one worker; never start a second overlapping worker."""
         if self.running:
             return
@@ -38,7 +38,7 @@ class Macro:
         self.stop_event.clear()
         self.status = "Running"
         self.thread = threading.Thread(
-            target=self._run, args=(target_is_focused,), daemon=True
+            target=self._run, daemon=True
         )
         self.thread.start()
 
@@ -51,6 +51,8 @@ class Macro:
                 self.status = "Stopped"
             except Exception as error:
                 self.status = f"Release failed: {error}"
+        elif not self.running:
+            self.status = "Stopped"
 
     def _release(self):
         """Release Z and retry transient errors before reporting failure."""
@@ -66,36 +68,32 @@ class Macro:
                 error = exc
         raise RuntimeError(f"Could not release Z: {error}")
 
-    def _wait_until(self, deadline, target_is_focused):
-        """Wait interruptibly, checking the foreground window regularly."""
-        while not self.stop_event.is_set() and target_is_focused():
-            remaining = deadline - time.perf_counter()
-            if remaining <= 0:
-                return True
-            self.stop_event.wait(min(0.02, remaining))
-        return False
+    def _wait_until(self, deadline):
+        """Wait until the deadline or until Stop interrupts the wait."""
+        remaining = max(0, deadline - time.perf_counter())
+        return not self.stop_event.wait(remaining)
 
-    def _run(self, target_is_focused):
+    def _run(self):
         try:
-            while not self.stop_event.is_set() and target_is_focused():
+            while not self.stop_event.is_set():
                 interval, hold = choose_timing()
                 # Mark Z as needing release before attempting key-down.
                 self.held = True
                 self.keyboard.down()
                 pressed_at = time.perf_counter()
 
-                # Release immediately if Stop is pressed or focus changes.
+                # Release immediately if Stop is pressed.
                 try:
-                    keep_running = self._wait_until(pressed_at + hold, target_is_focused)
+                    keep_running = self._wait_until(pressed_at + hold)
                 finally:
                     self._release()
 
                 # The interval includes the hold duration.
                 if not keep_running or not self._wait_until(
-                    pressed_at + interval, target_is_focused
+                    pressed_at + interval
                 ):
                     break
-            self.status = "Stopped" if self.stop_event.is_set() else "Stopped: target lost focus"
+            self.status = "Stopped"
         except Exception as error:
             self.status = f"Error: {error}"
         finally:

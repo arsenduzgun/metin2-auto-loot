@@ -2,7 +2,7 @@
 import time
 import unittest
 from unittest.mock import patch
-from engine import Macro, choose_timing
+from engine import Macro, choose_timing, MIN_INTERVAL_MS, MAX_INTERVAL_MS, MIN_HOLD_MS, MAX_HOLD_MS
 
 
 class FakeKeyboard:
@@ -48,13 +48,14 @@ class MacroTests(unittest.TestCase):
 
     def test_ranges(self):
         samples = [choose_timing() for _ in range(1000)]
-        self.assertTrue(all(.150 <= i <= .200 and .080 <= h <= .110
+        self.assertTrue(all(MIN_INTERVAL_MS / 1000 <= i <= MAX_INTERVAL_MS / 1000
+                            and MIN_HOLD_MS / 1000 <= h <= MAX_HOLD_MS / 1000
                             for i, h in samples))
         self.assertGreater(len(set(samples)), 1)
 
     def test_start_to_start_interval(self):
         with patch("engine.choose_timing", return_value=(.175, .095)):
-            self.macro.start(lambda: True)
+            self.macro.start()
             wait_for(lambda: len(self.keyboard.events) >= 6)
             self.macro.stop()
             self.macro.thread.join(2)
@@ -66,36 +67,42 @@ class MacroTests(unittest.TestCase):
             self.assertGreaterEqual(events[n+2][1] - events[n][1], .170)
 
     def test_stop_releases(self):
-        self.macro.start(lambda: True)
+        self.macro.start()
         wait_for(lambda: self.keyboard.held)
         self.macro.stop()
         self.macro.thread.join(1)
         self.assertFalse(self.keyboard.held)
 
-    def test_focus_change_releases(self):
-        focused = [True]
-        self.macro.start(lambda: focused[0])
-        wait_for(lambda: self.keyboard.held)
-        focused[0] = False
+    def test_initial_status(self):
+        self.assertEqual(self.macro.status, "Not Started")
+        self.assertFalse(self.macro.running)
+
+    def test_keeps_running_until_explicit_stop(self):
+        # No focus or target API is required; the fake keyboard only has down/up.
+        self.macro.start()
+        wait_for(lambda: len(self.keyboard.events) >= 4)
+        self.assertTrue(self.macro.running)
+        self.assertEqual(self.macro.status, "Running")
+        self.macro.stop()
         self.macro.thread.join(1)
+        self.assertEqual(self.macro.status, "Stopped")
         self.assertFalse(self.keyboard.held)
-        self.assertIn("focus", self.macro.status)
 
     def test_no_overlapping_workers(self):
-        self.macro.start(lambda: True)
+        self.macro.start()
         worker = self.macro.thread
-        self.macro.start(lambda: True)
+        self.macro.start()
         self.assertIs(worker, self.macro.thread)
 
     def test_failed_release_can_be_retried(self):
         self.keyboard.fail_release = True
-        self.macro.start(lambda: True)
+        self.macro.start()
         wait_for(lambda: self.keyboard.held)
         self.macro.stop()
         self.macro.thread.join(1)
         self.assertTrue(self.macro.held)
         with self.assertRaises(RuntimeError):
-            self.macro.start(lambda: True)
+            self.macro.start()
         self.keyboard.fail_release = False
         self.macro.stop()
         self.assertFalse(self.macro.held)

@@ -28,11 +28,6 @@ class WindowsBackend:
         self.user32 = C.WinDLL("user32", use_last_error=True)
         self.user32.SendInput.argtypes = [C.c_uint, C.POINTER(INPUT), C.c_int]
         self.user32.SendInput.restype = C.c_uint
-        self.user32.GetForegroundWindow.argtypes = []
-        self.user32.GetForegroundWindow.restype = C.c_void_p
-
-    def foreground(self):
-        return self.user32.GetForegroundWindow()
 
     def _send(self, release):
         # Standard scan code for the Z key.
@@ -48,16 +43,3 @@ class WindowsBackend:
         self._send(False)
     def up(self):
         self._send(True)
-
-    def external_target(self):
-        """Return the foreground window unless it belongs to this process."""
-        import os
-        hwnd = self.foreground()
-        pid = DWORD()
-        self.user32.GetWindowThreadProcessId.argtypes = [C.c_void_p, C.POINTER(DWORD)]
-        self.user32.GetWindowThreadProcessId.restype = DWORD
-        if not hwnd or not self.user32.GetWindowThreadProcessId(hwnd, C.byref(pid)):
-            raise RuntimeError("No foreground target window.")
-        if pid.value == os.getpid():
-            raise RuntimeError("Focus the intended target application and press F5.")
-        return hwnd
